@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>가위바위보 게임 엔진</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Arial', sans-serif;
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 50%, #7e22ce 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            color: white;
+        }
+
+        #game-container {
+            position: relative;
+            text-align: center;
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            margin-bottom: 15px;
+            text-shadow: 0 0 20px rgba(255, 255, 255, 0.5),
+                         0 0 40px rgba(255, 255, 255, 0.3);
+            animation: glow 2s ease-in-out infinite alternate;
+        }
+
+        @keyframes glow {
+            from {
+                text-shadow: 0 0 20px rgba(255, 255, 255, 0.5),
+                             0 0 40px rgba(255, 255, 255, 0.3);
+            }
+            to {
+                text-shadow: 0 0 30px rgba(255, 255, 255, 0.8),
+                             0 0 60px rgba(255, 255, 255, 0.5),
+                             0 0 80px rgba(138, 43, 226, 0.5);
+            }
+        }
+
+        #gameCanvas {
+            border: 3px solid rgba(255, 255, 255, 0.3);
+            border-radius: 20px;
+            box-shadow: 0 0 50px rgba(0, 0, 0, 0.5),
+                        0 0 100px rgba(138, 43, 226, 0.3);
+            background: rgba(0, 0, 0, 0.3);
+            cursor: pointer;
+        }
+
+        #score-board {
+            display: flex;
+            justify-content: space-around;
+            margin-top: 15px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            gap: 10px;
+        }
+
+        .score-item {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            padding: 10px 20px;
+            border-radius: 12px;
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            box-shadow: 0 5px 20px rgba(0, 0, 0, 0.3);
+            min-width: 120px;
+        }
+
+        .score-label {
+            font-size: 1rem;
+            opacity: 0.8;
+            margin-bottom: 5px;
+        }
+
+        .score-value {
+            font-size: 1.5rem;
+            color: #ffd700;
+            text-shadow: 0 0 10px rgba(255, 215, 0, 0.5);
+        }
+
+        #controls {
+            margin-top: 20px;
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+        }
+
+        button {
+            padding: 15px 30px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            box-shadow: 0 5px 20px rgba(0, 0, 0, 0.3);
+        }
+
+        #resetBtn {
+            background: linear-gradient(45deg, #ff6b6b, #ee5a24);
+            color: white;
+        }
+
+        #resetBtn:hover {
+            transform: translateY(-3px) scale(1.05);
+            box-shadow: 0 8px 30px rgba(238, 90, 36, 0.6);
+        }
+
+        #muteBtn {
+            background: linear-gradient(45deg, #74b9ff, #0984e3);
+            color: white;
+        }
+
+        #muteBtn:hover {
+            transform: translateY(-3px) scale(1.05);
+            box-shadow: 0 8px 30px rgba(9, 132, 227, 0.6);
+        }
+
+        .instruction {
+            margin-top: 20px;
+            font-size: 1.1rem;
+            opacity: 0.9;
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+        }
+
+        @media (max-width: 900px) {
+            h1 {
+                font-size: 2rem;
+            }
+            
+            #gameCanvas {
+                width: 100%;
+                max-width: 600px;
+            }
+            
+            #score-board {
+                flex-direction: column;
+                gap: 10px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <h1>✨ 가위 바위 보 ✨</h1>
+        <canvas id="gameCanvas" width="800" height="500"></canvas>
+        <div id="score-board">
+            <div class="score-item">
+                <div class="score-label">플레이어</div>
+                <div class="score-value" id="playerScore">0</div>
+            </div>
+            <div class="score-item">
+                <div class="score-label">컴퓨터</div>
+                <div class="score-value" id="computerScore">0</div>
+            </div>
+            <div class="score-item">
+                <div class="score-label">무승부</div>
+                <div class="score-value" id="tieScore">0</div>
+            </div>
+        </div>
+        <div id="controls">
+            <button id="resetBtn">리셋</button>
+            <button id="muteBtn">🔊 사운드</button>
+        </div>
+        <div class="instruction">
+            화면을 클릭하여 가위, 바위, 보를 선택하세요!
+        </div>
+    </div>
+
+    <script>
+        // 게임 엔진 클래스
+        class GameEngine {
+            constructor(canvasId) {
+                this.canvas = document.getElementById(canvasId);
+                this.ctx = this.canvas.getContext('2d');
+                this.width = this.canvas.width;
+                this.height = this.canvas.height;
+                this.particles = [];
+                this.choices = [];
+                this.gameState = 'idle'; // idle, selecting, playing, result
+                this.playerChoice = null;
+                this.computerChoice = null;
+                this.result = null;
+                this.animationFrame = 0;
+                this.resultTimer = 0;
+                this.muted = false;
+                
+                // 점수
+                this.playerScore = 0;
+                this.computerScore = 0;
+                this.tieScore = 0;
+                
+                // 배경 파티클
+                this.bgParticles = [];
+                this.initBackgroundParticles();
+                
+                // 선택지 초기화
+                this.initChoices();
+                
+                // 이벤트 리스너
+                this.canvas.addEventListener('click', (e) => this.handleClick(e));
+                document.getElementById('resetBtn').addEventListener('click', () => this.reset());
+                document.getElementById('muteBtn').addEventListener('click', () => this.toggleMute());
+                
+                // 게임 루프 시작
+                this.gameLoop();
+            }
+            
+            initBackgroundParticles() {
+                for (let i = 0; i < 50; i++) {
+                    this.bgParticles.push({
+                        x: Math.random() * this.width,
+                        y: Math.random() * this.height,
+                        size: Math.random() * 3 + 1,
+                        speedX: (Math.random() - 0.5) * 0.5,
+                        speedY: (Math.random() - 0.5) * 0.5,
+                        opacity: Math.random() * 0.5 + 0.2
+                    });
+                }
+            }
+            
+            initChoices() {
+                const symbols = ['✂️', '🪨', '📄'];
+                const names = ['scissors', 'rock', 'paper'];
+                const colors = ['#ff6b6b', '#4ecdc4', '#ffd93d'];
+                const spacing = this.width / 4;
+                
+                for (let i = 0; i < 3; i++) {
+                    this.choices.push({
+                        x: spacing * (i + 1),
+                        y: this.height / 2,
+                        symbol: symbols[i],
+                        name: names[i],
+                        color: colors[i],
+                        radius: 80,  // 60에서 80으로 증가
+                        hovered: false,
+                        scale: 1,
+                        rotation: 0,
+                        glowIntensity: 0
+                    });
+                }
+            }
+            
+            handleClick(e) {
+                if (this.gameState !== 'idle' && this.gameState !== 'result') return;
+                
+                const rect = this.canvas.getBoundingClientRect();
+                const scaleX = this.canvas.width / rect.width;
+                const scaleY = this.canvas.height / rect.height;
+                const x = (e.clientX - rect.left) * scaleX;
+                const y = (e.clientY - rect.top) * scaleY;
+                
+                for (let choice of this.choices) {
+                    const dist = Math.hypot(x - choice.x, y - choice.y);
+                    if (dist < choice.radius) {
+                        this.playerChoice = choice;
+                        this.startGame();
+                        this.playSound('select');
+                        break;
+                    }
+                }
+            }
+            
+            startGame() {
+                this.gameState = 'playing';
+                this.computerChoice = this.choices[Math.floor(Math.random() * 3)];
+                this.animationFrame = 0;
+                
+                // 선택 파티클 생성
+                this.createExplosion(this.playerChoice.x, this.playerChoice.y, this.playerChoice.color);
+                
+                setTimeout(() => {
+                    this.createExplosion(this.computerChoice.x, this.computerChoice.y - 150, this.computerChoice.color);
+                    this.determineWinner();
+                }, 1000);
+            }
+            
+            determineWinner() {
+                const p = this.playerChoice.name;
+                const c = this.computerChoice.name;
+                
+                if (p === c) {
+                    this.result = 'tie';
+                    this.tieScore++;
+                    this.playSound('tie');
+                } else if (
+                    (p === 'rock' && c === 'scissors') ||
+                    (p === 'paper' && c === 'rock') ||
+                    (p === 'scissors' && c === 'paper')
+                ) {
+                    this.result = 'win';
+                    this.playerScore++;
+                    this.playSound('win');
+                    this.createVictoryEffect();
+                } else {
+                    this.result = 'lose';
+                    this.computerScore++;
+                    this.playSound('lose');
+                }
+                
+                this.updateScoreBoard();
+                this.gameState = 'result';
+                this.resultTimer = 120;
+            }
+            
+            createExplosion(x, y, color) {
+                for (let i = 0; i < 30; i++) {
+                    const angle = (Math.PI * 2 * i) / 30;
+                    const speed = Math.random() * 5 + 3;
+                    this.particles.push({
+                        x: x,
+                        y: y,
+                        vx: Math.cos(angle) * speed,
+                        vy: Math.sin(angle) * speed,
+                        size: Math.random() * 5 + 3,
+                        color: color,
+                        life: 60,
+                        maxLife: 60
+                    });
+                }
+            }
+            
+            createVictoryEffect() {
+                // 승리 시 화려한 파티클
+                for (let i = 0; i < 100; i++) {
+                    this.particles.push({
+                        x: this.width / 2,
+                        y: this.height / 2,
+                        vx: (Math.random() - 0.5) * 10,
+                        vy: (Math.random() - 0.5) * 10,
+                        size: Math.random() * 8 + 2,
+                        color: ['#ffd700', '#ff6b6b', '#4ecdc4', '#ffd93d'][Math.floor(Math.random() * 4)],
+                        life: 120,
+                        maxLife: 120
+                    });
+                }
+            }
+            
+            updateScoreBoard() {
+                document.getElementById('playerScore').textContent = this.playerScore;
+                document.getElementById('computerScore').textContent = this.computerScore;
+                document.getElementById('tieScore').textContent = this.tieScore;
+            }
+            
+            playSound(type) {
+                if (this.muted) return;
+                
+                const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                const oscillator = audioContext.createOscillator();
+                const gainNode = audioContext.createGain();
+                
+                oscillator.connect(gainNode);
+                gainNode.connect(audioContext.destination);
+                
+                switch(type) {
+                    case 'select':
+                        oscillator.frequency.value = 440;
+                        gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+                        gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.1);
+                        oscillator.start(audioContext.currentTime);
+                        oscillator.stop(audioContext.currentTime + 0.1);
+                        break;
+                    case 'win':
+                        oscillator.frequency.value = 523.25;
+                        gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+                        gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.3);
+                        oscillator.start(audioContext.currentTime);
+                        oscillator.stop(audioContext.currentTime + 0.3);
+                        break;
+                    case 'lose':
+                        oscillator.frequency.value = 200;
+                        gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+                        gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.2);
+                        oscillator.start(audioContext.currentTime);
+                        oscillator.stop(audioContext.currentTime + 0.2);
+                        break;
+                    case 'tie':
+                        oscillator.frequency.value = 330;
+                        gainNode.gain.setValueAtTime(0.2, audioContext.currentTime);
+                        gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.15);
+                        oscillator.start(audioContext.currentTime);
+                        oscillator.stop(audioContext.currentTime + 0.15);
+                        break;
+                }
+            }
+            
+            toggleMute() {
+                this.muted = !this.muted;
+                document.getElementById('muteBtn').textContent = this.muted ? '🔇 음소거' : '🔊 사운드';
+            }
+            
+            reset() {
+                this.playerScore = 0;
+                this.computerScore = 0;
+                this.tieScore = 0;
+                this.updateScoreBoard();
+                this.gameState = 'idle';
+                this.playerChoice = null;
+                this.computerChoice = null;
+                this.result = null;
+                this.particles = [];
+                this.playSound('select');
+            }
+            
+            update() {
+                this.animationFrame++;
+                
+                // 배경 파티클 업데이트
+                for (let p of this.bgParticles) {
+                    p.x += p.speedX;
+                    p.y += p.speedY;
+                    
+                    if (p.x < 0 || p.x > this.width) p.speedX *= -1;
+                    if (p.y < 0 || p.y > this.height) p.speedY *= -1;
+                }
+                
+                // 선택지 애니메이션
+                for (let choice of this.choices) {
+                    choice.rotation += 0.02;
+                    choice.glowIntensity = Math.sin(this.animationFrame * 0.05) * 0.5 + 0.5;
+                    
+                    if (choice.hovered) {
+                        choice.scale = Math.min(choice.scale + 0.05, 1.2);
+                    } else {
+                        choice.scale = Math.max(choice.scale - 0.05, 1);
+                    }
+                }
+                
+                // 파티클 업데이트
+                for (let i = this.particles.length - 1; i >= 0; i--) {
+                    const p = this.particles[i];
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.vy += 0.2; // 중력
+                    p.life--;
+                    
+                    if (p.life <= 0) {
+                        this.particles.splice(i, 1);
+                    }
+                }
+                
+                // 결과 타이머
+                if (this.gameState === 'result') {
+                    this.resultTimer--;
+                    if (this.resultTimer <= 0) {
+                        this.gameState = 'idle';
+                        this.playerChoice = null;
+                        this.computerChoice = null;
+                        this.result = null;
+                    }
+                }
+            }
+            
+            draw() {
+                // 배경 그라데이션
+                const gradient = this.ctx.createLinearGradient(0, 0, this.width, this.height);
+                gradient.addColorStop(0, 'rgba(30, 60, 114, 0.8)');
+                gradient.addColorStop(0.5, 'rgba(42, 82, 152, 0.8)');
+                gradient.addColorStop(1, 'rgba(126, 34, 206, 0.8)');
+                this.ctx.fillStyle = gradient;
+                this.ctx.fillRect(0, 0, this.width, this.height);
+                
+                // 배경 파티클
+                for (let p of this.bgParticles) {
+                    this.ctx.fillStyle = `rgba(255, 255, 255, ${p.opacity})`;
+                    this.ctx.beginPath();
+                    this.ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                    this.ctx.fill();
+                }
+                
+                // 선택지 그리기
+                if (this.gameState === 'idle' || this.gameState === 'result') {
+                    for (let choice of this.choices) {
+                        this.ctx.save();
+                        this.ctx.translate(choice.x, choice.y);
+                        this.ctx.scale(choice.scale, choice.scale);
+                        this.ctx.rotate(choice.rotation);
+                        
+                        // 글로우 효과
+                        const glowGradient = this.ctx.createRadialGradient(0, 0, 0, 0, 0, choice.radius + 20);
+                        glowGradient.addColorStop(0, choice.color + '40');
+                        glowGradient.addColorStop(1, 'transparent');
+                        this.ctx.fillStyle = glowGradient;
+                        this.ctx.beginPath();
+                        this.ctx.arc(0, 0, choice.radius + 20, 0, Math.PI * 2);
+                        this.ctx.fill();
+                        
+                        // 원
+                        this.ctx.fillStyle = choice.color;
+                        this.ctx.beginPath();
+                        this.ctx.arc(0, 0, choice.radius, 0, Math.PI * 2);
+                        this.ctx.fill();
+                        
+                        // 테두리
+                        this.ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+                        this.ctx.lineWidth = 3;
+                        this.ctx.stroke();
+                        
+                        // 심볼
+                        this.ctx.font = '48px Arial';
+                        this.ctx.textAlign = 'center';
+                        this.ctx.textBaseline = 'middle';
+                        this.ctx.fillStyle = 'white';
+                        this.ctx.fillText(choice.symbol, 0, 0);
+                        
+                        this.ctx.restore();
+                        
+                        // 라벨
+                        this.ctx.font = 'bold 20px Arial';
+                        this.ctx.textAlign = 'center';
+                        this.ctx.fillStyle = 'white';
+                        this.ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
+                        this.ctx.shadowBlur = 5;
+                        const labels = { scissors: '가위', rock: '바위', paper: '보' };
+                        this.ctx.fillText(labels[choice.name], choice.x, choice.y + choice.radius + 30);
+                        this.ctx.shadowBlur = 0;
+                    }
+                }
+                
+                // 게임 플레이 중 애니메이션
+                if (this.gameState === 'playing' || this.gameState === 'result') {
+                    // 플레이어 선택
+                    if (this.playerChoice) {
+                        this.ctx.save();
+                        this.ctx.translate(this.playerChoice.x, this.height - 100);
+                        
+                        this.ctx.fillStyle = this.playerChoice.color;
+                        this.ctx.beginPath();
+                        this.ctx.arc(0, 0, 70, 0, Math.PI * 2);
+                        this.ctx.fill();
+                        
+                        this.ctx.font = '60px Arial';
+                        this.ctx.textAlign = 'center';
+                        this.ctx.textBaseline = 'middle';
+                        this.ctx.fillStyle = 'white';
+                        this.ctx.fillText(this.playerChoice.symbol, 0, 0);
+                        
+                        this.ctx.restore();
+                        
+                        // 플레이어 라벨
+                        this.ctx.font = 'bold 24px Arial';
+                        this.ctx.fillStyle = '#ffd700';
+                        this.ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
+                        this.ctx.shadowBlur = 5;
+                        this.ctx.fillText('플레이어', this.playerChoice.x, this.height - 150);
+                        this.ctx.shadowBlur = 0;
+                    }
+                    
+                    // 컴퓨터 선택
+                    if (this.computerChoice && this.animationFrame > 30) {
+                        this.ctx.save();
+                        this.ctx.translate(this.computerChoice.x, 100);
+                        
+                        this.ctx.fillStyle = this.computerChoice.color;
+                        this.ctx.beginPath();
+                        this.ctx.arc(0, 0, 70, 0, Math.PI * 2);
+                        this.ctx.fill();
+                        
+                        this.ctx.font = '60px Arial';
+                        this.ctx.textAlign = 'center';
+                        this.ctx.textBaseline = 'middle';
+                        this.ctx.fillStyle = 'white';
+                        this.ctx.fillText(this.computerChoice.symbol, 0, 0);
+                        
+                        this.ctx.restore();
+                        
+                        // 컴퓨터 라벨
+                        this.ctx.font = 'bold 24px Arial';
+                        this.ctx.fillStyle = '#ff6b6b';
+                        this.ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
+                        this.ctx.shadowBlur = 5;
+                        this.ctx.fillText('컴퓨터', this.computerChoice.x, 50);
+                        this.ctx.shadowBlur = 0;
+                    }
+                }
+                
+                // 파티클 그리기
+                for (let p of this.particles) {
+                    const alpha = p.life / p.maxLife;
+                    this.ctx.fillStyle = p.color + Math.floor(alpha * 255).toString(16).padStart(2, '0');
+                    this.ctx.beginPath();
+                    this.ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                    this.ctx.fill();
+                }
+                
+                // 결과 표시
+                if (this.gameState === 'result' && this.result) {
+                    this.ctx.font = 'bold 72px Arial';
+                    this.ctx.textAlign = 'center';
+                    this.ctx.textBaseline = 'middle';
+                    
+                    const pulse = Math.sin(this.animationFrame * 0.1) * 0.1 + 1;
+                    this.ctx.save();
+                    this.ctx.translate(this.width / 2, this.height / 2);
+                    this.ctx.scale(pulse, pulse);
+                    
+                    if (this.result === 'win') {
+                        this.ctx.fillStyle = '#00ff00';
+                        this.ctx.shadowColor = '#00ff00';
+                        this.ctx.shadowBlur = 20;
+                        this.ctx.fillText('승리! 🎉', 0, 0);
+                    } else if (this.result === 'lose') {
+                        this.ctx.fillStyle = '#ff0000';
+                        this.ctx.shadowColor = '#ff0000';
+                        this.ctx.shadowBlur = 20;
+                        this.ctx.fillText('패배 😢', 0, 0);
+                    } else {
+                        this.ctx.fillStyle = '#ffff00';
+                        this.ctx.shadowColor = '#ffff00';
+                        this.ctx.shadowBlur = 20;
+                        this.ctx.fillText('무승부 🤝', 0, 0);
+                    }
+                    
+                    this.ctx.restore();
+                    this.ctx.shadowBlur = 0;
+                }
+            }
+            
+            gameLoop() {
+                this.update();
+                this.draw();
+                requestAnimationFrame(() => this.gameLoop());
+            }
+        }
+        
+        // 게임 시작
+        window.addEventListener('DOMContentLoaded', () => {
+            new GameEngine('gameCanvas');
+        });
+    </script>
+</body>
+</html>
